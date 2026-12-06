@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
@@ -457,7 +458,7 @@ public final class MiningCalculator implements HudElement {
         if (lostTimeSamplesMs.size() < MINING_CALIBRATION_SAMPLES) {
             Minecraft client = Minecraft.getInstance();
             if (client.player != null) {
-                client.gui.setOverlayMessage(Component.literal(
+                client.gui.hud.setOverlayMessage(Component.literal(
                     "Mining calibration: " + lostTimeSamplesMs.size() + "/"
                         + MINING_CALIBRATION_SAMPLES + " samples ("
                         + lostTimeMs + "ms lost-time)"), false);
@@ -477,7 +478,7 @@ public final class MiningCalculator implements HudElement {
         miningCalibrationActive = false;
         Minecraft client = Minecraft.getInstance();
         if (client.player != null) {
-            client.gui.setOverlayMessage(
+            client.gui.hud.setOverlayMessage(
                 Component.literal("Mining calibration applied: " + averageLostTime + "ms lost-time"), false);
         }
     }
@@ -643,41 +644,42 @@ public final class MiningCalculator implements HudElement {
     private static String getSkyblockBlockName(Block block) {
         // Map vanilla blocks to Skyblock equivalents (from PingOffsetMiner)
         try {
-            if (block.equals(Blocks.GRAY_WOOL) || block.equals(Blocks.CYAN_TERRACOTTA))
+            String id = BuiltInRegistries.BLOCK.getKey(block).getPath();
+            if (id.equals("gray_wool") || id.equals("cyan_terracotta"))
                 return "skyblock:gray_mithril";
             if (block.equals(Blocks.PRISMARINE) || block.equals(Blocks.PRISMARINE_BRICKS) || block.equals(Blocks.DARK_PRISMARINE))
                 return "skyblock:green_mithril";
-            if (block.equals(Blocks.LIGHT_BLUE_WOOL))
+            if (id.equals("light_blue_wool"))
                 return "skyblock:blue_mithril";
             if (block.equals(Blocks.POLISHED_DIORITE))
                 return "skyblock:titanium";
-            if (block.equals(Blocks.RED_STAINED_GLASS) || block.equals(Blocks.RED_STAINED_GLASS_PANE))
+            if (id.equals("red_stained_glass") || id.equals("red_stained_glass_pane"))
                 return "skyblock:ruby_gemstone";
-            if (block.equals(Blocks.ORANGE_STAINED_GLASS) || block.equals(Blocks.ORANGE_STAINED_GLASS_PANE))
+            if (id.equals("orange_stained_glass") || id.equals("orange_stained_glass_pane"))
                 return "skyblock:amber_gemstone";
-            if (block.equals(Blocks.LIGHT_BLUE_STAINED_GLASS) || block.equals(Blocks.LIGHT_BLUE_STAINED_GLASS_PANE))
+            if (id.equals("light_blue_stained_glass") || id.equals("light_blue_stained_glass_pane"))
                 return "skyblock:sapphire_gemstone";
-            if (block.equals(Blocks.LIME_STAINED_GLASS) || block.equals(Blocks.LIME_STAINED_GLASS_PANE))
+            if (id.equals("lime_stained_glass") || id.equals("lime_stained_glass_pane"))
                 return "skyblock:jade_gemstone";
-            if (block.equals(Blocks.PURPLE_STAINED_GLASS) || block.equals(Blocks.PURPLE_STAINED_GLASS_PANE))
+            if (id.equals("purple_stained_glass") || id.equals("purple_stained_glass_pane"))
                 return "skyblock:amethyst_gemstone";
-            if (block.equals(Blocks.WHITE_STAINED_GLASS) || block.equals(Blocks.WHITE_STAINED_GLASS_PANE))
+            if (id.equals("white_stained_glass") || id.equals("white_stained_glass_pane"))
                 return "skyblock:opal_gemstone";
-            if (block.equals(Blocks.YELLOW_STAINED_GLASS) || block.equals(Blocks.YELLOW_STAINED_GLASS_PANE))
+            if (id.equals("yellow_stained_glass") || id.equals("yellow_stained_glass_pane"))
                 return "skyblock:topaz_gemstone";
-            if (block.equals(Blocks.MAGENTA_STAINED_GLASS) || block.equals(Blocks.MAGENTA_STAINED_GLASS_PANE))
+            if (id.equals("magenta_stained_glass") || id.equals("magenta_stained_glass_pane"))
                 return "skyblock:jasper_gemstone";
-            if (block.equals(Blocks.BLACK_STAINED_GLASS) || block.equals(Blocks.BLACK_STAINED_GLASS_PANE))
+            if (id.equals("black_stained_glass") || id.equals("black_stained_glass_pane"))
                 return "skyblock:onyx_gemstone";
-            if (block.equals(Blocks.BLUE_STAINED_GLASS) || block.equals(Blocks.BLUE_STAINED_GLASS_PANE))
+            if (id.equals("blue_stained_glass") || id.equals("blue_stained_glass_pane"))
                 return "skyblock:aquamarine_gemstone";
-            if (block.equals(Blocks.BROWN_STAINED_GLASS) || block.equals(Blocks.BROWN_STAINED_GLASS_PANE))
+            if (id.equals("brown_stained_glass") || id.equals("brown_stained_glass_pane"))
                 return "skyblock:citrine_gemstone";
-            if (block.equals(Blocks.GREEN_STAINED_GLASS) || block.equals(Blocks.GREEN_STAINED_GLASS_PANE))
+            if (id.equals("green_stained_glass") || id.equals("green_stained_glass_pane"))
                 return "skyblock:peridot_gemstone";
             if (block.equals(Blocks.CLAY))
                 return "skyblock:tungsten";
-            if (block.equals(Blocks.BROWN_TERRACOTTA) || block.equals(Blocks.TERRACOTTA) || block.equals(Blocks.SMOOTH_RED_SANDSTONE))
+            if (id.equals("brown_terracotta") || block.equals(Blocks.TERRACOTTA) || block.equals(Blocks.SMOOTH_RED_SANDSTONE))
                 return "skyblock:umber";
             if (block.equals(Blocks.PACKED_ICE))
                 return "skyblock:glacite";

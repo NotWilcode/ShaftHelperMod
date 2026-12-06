@@ -22,7 +22,7 @@ public final class HotmTracker {
     }
 
     private static void scan(Minecraft client) {
-        if (!(client.screen instanceof AbstractContainerScreen<?> screen)) return;
+        if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) return;
         String title = screen.getTitle().getString();
         if (!title.toLowerCase().contains("heart of the mountain")) return;
 

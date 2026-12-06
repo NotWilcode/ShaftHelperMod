@@ -16,6 +16,7 @@ import dev.shafthelper.core.CorpseLootParser;
 import dev.shafthelper.core.DropTracker;
 import dev.shafthelper.core.Format;
 import dev.shafthelper.core.Gemstone;
+import dev.shafthelper.core.Gemstones;
 import dev.shafthelper.core.HttpFetcher;
 import dev.shafthelper.core.Mining;
 import dev.shafthelper.core.MiningCalc;
@@ -61,6 +62,8 @@ public final class ShaftTracker {
     private static final DropTracker DROPS = new DropTracker();
     private static int disconnectScans;
     private static int leftMiningScans;
+    private static String pendingAlertCode;
+    private static int pendingAlertScans;
 
     private static ModConfig config;
     private static Path configPath;
@@ -192,6 +195,7 @@ public final class ShaftTracker {
                 detectedShaft = Optional.empty();  
                 missingShaftScans = 0;  
                 mayhemBuff = MayhemBuff.NONE;
+                pendingAlertCode = null;
                 disconnectScans = 0;  
             }  
             return;  
@@ -224,6 +228,7 @@ public final class ShaftTracker {
                 missingShaftScans = 0;  
                 leftMiningScans = 0;  
                 mayhemBuff = MayhemBuff.NONE;
+                pendingAlertCode = null;
             }  
             return;   // don't run shaft-detection logic when not mining  
         } else {  
@@ -240,6 +245,7 @@ public final class ShaftTracker {
             LOG.enter(shaft.get(), currentLapisCorpses, currentUmberCorpses, currentTungstenCorpses, System.currentTimeMillis(), initialProfit);
             double measuredSpawnMinutes = SHAFT_SPAWN.onShaftEnter(PROCS.totalProfit());
             detectedShaft = shaft;
+            armShaftAlert(shaft.get().code());
         } else if (shaft.isPresent() && detectedShaft.isPresent() && !shaft.get().code().equals(detectedShaft.get().code())) {
             // Switching shafts
             missingShaftScans = 0;
@@ -250,6 +256,7 @@ public final class ShaftTracker {
             double initialProfit = PROCS.totalProfit();
             LOG.enter(shaft.get(), currentLapisCorpses, currentUmberCorpses, currentTungstenCorpses, System.currentTimeMillis(), initialProfit);
             detectedShaft = shaft;
+            armShaftAlert(shaft.get().code());
         } else if (!shaft.isPresent() && detectedShaft.isPresent()) {
             // Leaving a shaft
             if (++missingShaftScans >= 2) {
@@ -267,6 +274,7 @@ public final class ShaftTracker {
         }
 
         applyMineshaftGroupToggle();
+        resolveShaftAlert();
 
         if (config.trackerEnabled && config.miningSpeed > 0) {
             refreshPrices();
@@ -305,7 +313,7 @@ public final class ShaftTracker {
     private static List<String> collectLines(Minecraft client, ClientPacketListener connection) {  
         List<String> lines = new ArrayList<>();  
 
-        PlayerTabOverlay tabList = client.gui == null ? null : client.gui.getTabList();
+        PlayerTabOverlay tabList = client.gui == null ? null : client.gui.hud.getTabList();
         if (tabList != null) {
             for (String fieldName : List.of("header", "footer")) {
                 try {
@@ -478,32 +486,8 @@ public final class ShaftTracker {
                             current
                         );
 
-                    double spawnCoinsPerHour =
-                        SHAFT_SPAWN.hasSpawnTime()
-                            ? SHAFT_SPAWN.getAverageSpawnCoinsPerHour()
-                            : 0.0;
-
-                    double spawnMinutes =
-                        SHAFT_SPAWN.hasSpawnTime()
-                            ? SHAFT_SPAWN.getAverageSpawnMinutes()
-                            : MiningCalc.SHAFT_SPAWN_MINUTES;
-
-                    MiningCalc.Strategy strategy =
-                        MiningCalc.calculate(
-                            current,
-                            effectiveMiningSpeed(),
-                            effectiveMiningFortune(),
-                            config.gemstoneFortune,
-                            effectiveGemstoneSpread(),
-                            config.pristine,
-                            effectiveColdResistance(),
-                            EfficiencyDisplay.getEfficiency(),
-                            spawnCoinsPerHour,
-                            spawnMinutes
-                        );
-
-                    boolean shouldMine =
-                        strategy.shouldMine(shaft.gem(), lapisCorpses);
+                    Boolean decided = decide(shaft.gem(), lapisCorpses);
+                    boolean shouldMine = decided != null && decided;
 
                     Component decision =
                         shouldMine
@@ -580,7 +564,7 @@ public final class ShaftTracker {
         logLines = log;
     }
 
-    private static List<Component> overviewLines(Map<String, Double> current) {
+    private static MiningCalc.Strategy currentStrategy(Map<String, Double> current) {
         double spawnCoinsPerHour =
             SHAFT_SPAWN.hasSpawnTime()
                 ? SHAFT_SPAWN.getAverageSpawnCoinsPerHour()
@@ -591,19 +575,87 @@ public final class ShaftTracker {
                 ? SHAFT_SPAWN.getAverageSpawnMinutes()
                 : MiningCalc.SHAFT_SPAWN_MINUTES;
 
-        MiningCalc.Strategy strategy =
-            MiningCalc.calculate(
-                current,
-                effectiveMiningSpeed(),
-                effectiveMiningFortune(),
-                config.gemstoneFortune,
-                effectiveGemstoneSpread(),
-                config.pristine,
-                effectiveColdResistance(),
-                EfficiencyDisplay.getEfficiency(),
-                spawnCoinsPerHour,
-                spawnMinutes
-            );
+        return MiningCalc.calculate(
+            current,
+            effectiveMiningSpeed(),
+            effectiveMiningFortune(),
+            config.gemstoneFortune,
+            effectiveGemstoneSpread(),
+            config.pristine,
+            effectiveColdResistance(),
+            EfficiencyDisplay.getEfficiency(),
+            spawnCoinsPerHour,
+            spawnMinutes
+        );
+    }
+
+    /**
+     * MINE (true) / SKIP (false) for a shaft with the given lapis count. Uses the user's custom
+     * min-lapis list when enabled, otherwise Shaft Helper's recommendation. Returns null when the
+     * recommendation can't be computed yet (no prices or Mining Speed).
+     */
+    private static Boolean decide(Gemstone gem, int lapis) {
+        if (config.customShaftListEnabled) {
+            return lapis >= config.minLapisFor(gem.name());
+        }
+        Map<String, Double> current = prices;
+        if (current == null || config.miningSpeed <= 0) return null;
+        return currentStrategy(current).shouldMine(gem, lapis);
+    }
+
+    private static void armShaftAlert(String code) {
+        pendingAlertCode = code;
+        pendingAlertScans = 0;
+    }
+
+    /**
+     * Fires the MINE / SKIP alert once per shaft entry. The tab-list corpse widget can lag a
+     * moment behind the shaft code, so wait for a corpse line to appear (or 2 scans) and treat a
+     * missing lapis count as 0 lapis.
+     */
+    private static void resolveShaftAlert() {
+        if (pendingAlertCode == null) return;
+        if (config == null || !config.shaftAlertEnabled || detectedShaft.isEmpty()
+                || !detectedShaft.get().code().equals(pendingAlertCode)) {
+            pendingAlertCode = null;
+            return;
+        }
+        pendingAlertScans++;
+
+        int lapis = currentLapisCorpses;
+        boolean widgetLoaded = lapis >= 0 || currentUmberCorpses >= 0 || currentTungstenCorpses >= 0;
+        if (!widgetLoaded && pendingAlertScans < 2) return;
+        if (lapis < 0) lapis = 0;
+
+        Gemstone gem = detectedShaft.get().gem();
+        Boolean mine = decide(gem, lapis);
+        if (mine == null) {
+            // Recommendation needs prices; make sure they are being fetched even if the HUD is off.
+            if (config.miningSpeed > 0) refreshPrices();
+            if (pendingAlertScans < 8) return;
+            pendingAlertCode = null;
+            return;
+        }
+        int required = config.customShaftListEnabled ? config.minLapisFor(gem.name()) : -1;
+        ShaftAlert.show(mine, gem, lapis, required);
+        pendingAlertCode = null;
+    }
+
+    private static List<Component> customOverviewLines() {
+        List<Component> lines = new ArrayList<>();
+        lines.add(gray("Custom min-lapis list"));
+        for (Gemstone gem : Gemstones.ALL) {
+            int min = config.minLapisFor(gem.name());
+            if (min >= ModConfig.LAPIS_NEVER) continue;
+            lines.add(gemColored(gem, "MINE " + gem.name() + " " + min + "-4L"));
+        }
+        return lines;
+    }
+
+    private static List<Component> overviewLines(Map<String, Double> current) {
+        if (config.customShaftListEnabled) return customOverviewLines();
+
+        MiningCalc.Strategy strategy = currentStrategy(current);
 
         List<Component> lines = new ArrayList<>();
 

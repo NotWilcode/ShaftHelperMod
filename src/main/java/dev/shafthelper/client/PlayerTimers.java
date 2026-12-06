@@ -225,7 +225,7 @@ public final class PlayerTimers implements HudElement {
 
         Gui gui = client.gui;
         if (gui != null) {
-            PlayerTabOverlay tabList = gui.getTabList();
+            PlayerTabOverlay tabList = gui.hud.getTabList();
             if (tabList != null) {
                 for (String fieldName : List.of("header", "footer")) {
                     try {

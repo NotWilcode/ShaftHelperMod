@@ -15,7 +15,6 @@ public final class WaypointRenderTypeFactory {
         );
         assignIrisLinesProgram(Objects.requireNonNull(pipeline));
         RenderSetup setup = RenderSetup.builder(Objects.requireNonNull(pipeline))
-            .bufferSize(RenderType.SMALL_BUFFER_SIZE)
             .createRenderSetup();
         return RenderType.create("shafthelper_waypoint_lines_through", setup);
     }

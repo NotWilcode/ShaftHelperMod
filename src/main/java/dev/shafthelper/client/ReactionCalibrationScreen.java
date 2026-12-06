@@ -39,8 +39,8 @@ public final class ReactionCalibrationScreen extends Screen {
 
     private void startCalibration() {
         int samples = MiningCalculator.beginMiningCalibration();
-        minecraft.setScreen(null);
-        minecraft.gui.setOverlayMessage(Component.literal(
+        minecraft.gui.setScreen(null);
+        minecraft.gui.hud.setOverlayMessage(Component.literal(
             "Mining calibration armed: mine " + samples + " blocks normally."), false);
     }
 

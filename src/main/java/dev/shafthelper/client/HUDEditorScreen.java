@@ -291,6 +291,6 @@ public class HUDEditorScreen extends Screen {
     @Override  
     public void onClose() {  
         ShaftTracker.saveConfig();          // persists hudX/hudY AND netX/netY  
-        this.minecraft.setScreen(parent);  
+        this.minecraft.gui.setScreen(parent);  
     }  
 }

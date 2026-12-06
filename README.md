@@ -19,22 +19,24 @@ in-game interface.
   Current/Next/Passed colors, and distance-based labels.
 - Includes bundled corpse-location waypoints. They are loaded from the mod and can be enabled or
   disabled in the Waypoints settings; they are not added to the user-editable waypoint list.
+- Optional per-shaft-type minimum lapis list (Config > Options > Shaft list) that overrides the
+  recommended mining list, plus a big centered MINE / SKIP alert when you enter a shaft.
 - Offers configurable HUD positions, scales, colors, themes, price source, price data, and mining
   assumptions.
 
 ## Requirements
 
-- Minecraft 26.1.x
+- Minecraft 26.2
 - Fabric Loader 0.19.3 or newer
 - Fabric API
-- Iris 1.11.3 or newer
+- Iris 1.11.0 or newer (OpenGL backend; Iris does not support Vulkan)
 - Java 25 or newer
 
 The mod is client-side and does not require installation on the server.
 
 ## Installation
 
-1. Install Fabric Loader for Minecraft 26.1.x.
+1. Install Fabric Loader for Minecraft 26.2.
 2. Put Fabric API, Iris, and the Shaft Helper jar in your `mods` folder.
 3. Join Hypixel and run `/shaft`.
 

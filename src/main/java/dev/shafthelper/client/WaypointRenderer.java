@@ -23,7 +23,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -61,7 +60,6 @@ public final class WaypointRenderer {
     public static void register() {  
         if (!initialized) {  
             ClientTickEvents.END_CLIENT_TICK.register(WaypointRenderer::onTick);  
-            LevelRenderEvents.END_MAIN.register(WaypointRenderer::onLevelRender);
             LevelRenderEvents.COLLECT_SUBMITS.register(WaypointRenderer::onCollectSubmits);
             initialized = true;  
         }  
@@ -72,50 +70,37 @@ public final class WaypointRenderer {
         updateVisibleWaypoints(client);  
     } 
   
-    private static void onLevelRender(LevelRenderContext context) {  
-        if (visibleWaypoints.isEmpty()) return;  
-  
-        PoseStack poseStack = context.poseStack();  
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();  
-        if (poseStack == null || bufferSource == null) return;  
-  
-        Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().position();  
-
-        drawWaypointLines(poseStack, bufferSource, cam, THROUGH_LINES);
-        bufferSource.endBatch(Objects.requireNonNull(THROUGH_LINES));
-        drawWaypointLines(poseStack, bufferSource, cam, RenderTypes.linesTranslucent());
-        bufferSource.endBatch(RenderTypes.linesTranslucent());
-    }
-
-    private static void drawWaypointLines(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 cam, RenderType renderType) {
-        VertexConsumer lineBuffer = bufferSource.getBuffer(Objects.requireNonNull(renderType));
+    /**
+     * 26.2 removed MultiBufferSource, so geometry is no longer written into a buffer source at END_MAIN.
+     * Instead it is submitted as custom geometry; the callback still receives a VertexConsumer.
+     */
+    private static void submitWaypointLines(SubmitNodeCollector submitter, PoseStack poseStack, RenderType renderType,
+                                            List<Waypoint> waypoints, Vec3 cam, Vec3 playerPosition,
+                                            Waypoint active, Waypoint next) {
         dev.shafthelper.config.ModConfig config = ShaftTracker.config();
+        submitter.submitCustomGeometry(poseStack, Objects.requireNonNull(renderType), (pose, lineBuffer) -> {
+            Matrix4fc mat = pose.pose();
 
-        for (Waypoint wp : visibleWaypoints) {  
-            int color = displayColors.getOrDefault(wp, wp.color);  
-            float r = ((color >> 16) & 0xFF) / 255.0f;  
-            float g = ((color >> 8) & 0xFF) / 255.0f;  
-            float b = (color & 0xFF) / 255.0f;  
-            float a = 1.0f;  
-  
-            poseStack.pushPose();  
-            poseStack.translate((float)(wp.x - cam.x), (float)(wp.y - cam.y), (float)(wp.z - cam.z));  
-  
-            drawLineBox(poseStack, lineBuffer, r, g, b, a); 
-  
-            poseStack.popPose();  
-        }  
+            for (Waypoint wp : waypoints) {
+                int color = displayColors.getOrDefault(wp, wp.color);
+                float r = ((color >> 16) & 0xFF) / 255.0f;
+                float g = ((color >> 8) & 0xFF) / 255.0f;
+                float b = (color & 0xFF) / 255.0f;
+                drawLineBox(mat, lineBuffer,
+                    (float) (wp.x - cam.x), (float) (wp.y - cam.y), (float) (wp.z - cam.z),
+                    r, g, b, 1.0f);
+            }
 
-        // Fix 5: line from the player's eyes to the active (and next) waypoint.  
-        if (config != null && config.waypointLineEnabled && activeTarget != null) {  
-            Vec3 from = Objects.requireNonNull(Minecraft.getInstance().player).position();  
-            drawNavLine(poseStack, lineBuffer, cam, from, activeTarget, themedColor(config, 0));  
-            if (nextTarget != null) {  
-                drawNavLine(poseStack, lineBuffer, cam,  
-                    new Vec3(activeTarget.x + 0.5, activeTarget.y + 0.5, activeTarget.z + 0.5),  
-                    nextTarget, themedColor(config, 1));  
-            }  
-        }
+            // Line from the player to the active (and next) waypoint.
+            if (config != null && config.waypointLineEnabled && active != null) {
+                drawNavLine(mat, lineBuffer, cam, playerPosition, active, themedColor(config, 0));
+                if (next != null) {
+                    drawNavLine(mat, lineBuffer, cam,
+                        new Vec3(active.x + 0.5, active.y + 0.5, active.z + 0.5),
+                        next, themedColor(config, 1));
+                }
+            }
+        });
     }
 
     private static int themedColor(dev.shafthelper.config.ModConfig config, int role) {
@@ -142,54 +127,62 @@ public final class WaypointRenderer {
         SubmitNodeCollector submitter = context.submitNodeCollector();
         if (poseStack == null || submitter == null) return;
 
-        Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().position();
-        CameraRenderState cameraState = Minecraft.getInstance().gameRenderer
-            .getGameRenderState().levelRenderState.cameraRenderState;
+        CameraRenderState cameraState = context.levelState().cameraRenderState;
+        Vec3 cam = cameraState.pos;
         Vec3 playerPosition = Objects.requireNonNull(Minecraft.getInstance().player).position();
-        for (Waypoint wp : visibleWaypoints) {
+
+        // Snapshot: the callbacks run later, when features are rendered.
+        List<Waypoint> waypoints = new ArrayList<>(visibleWaypoints);
+        Waypoint active = activeTarget;
+        Waypoint next = nextTarget;
+
+        // Once through walls, once depth-tested (same as before).
+        submitWaypointLines(submitter, poseStack, THROUGH_LINES, waypoints, cam, playerPosition, active, next);
+        submitWaypointLines(submitter, poseStack, RenderTypes.linesTranslucent(), waypoints, cam, playerPosition, active, next);
+
+        for (Waypoint wp : waypoints) {
             drawLabel(poseStack, submitter, cameraState, playerPosition, cam, wp);
         }
     }
 
-    private static void drawLineBox(PoseStack matrixStack, VertexConsumer buffer, float r, float g, float b, float a) {
-        Matrix4fc mat = matrixStack.last().pose();
+    private static void drawLineBox(Matrix4fc mat, VertexConsumer buffer, float ox, float oy, float oz,
+                                    float r, float g, float b, float a) {
 
         // Bottom ring
-        buffer.addVertex(mat, 0, 0, 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 1, 0, 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 1, 0, 0).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 1, 0, 1).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f);
-        buffer.addVertex(mat, 1, 0, 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 0, 0, 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 0, 0, 1).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 0, 0, 0).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 0, oy + 0, oz + 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 1, oy + 0, oz + 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 1, oy + 0, oz + 0).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 1, oy + 0, oz + 1).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 1, oy + 0, oz + 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 0, oy + 0, oz + 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 0, oy + 0, oz + 1).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 0, oy + 0, oz + 0).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f);
 
         // Top ring
-        buffer.addVertex(mat, 0, 1, 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 1, 1, 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 1, 1, 0).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 1, 1, 1).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f);
-        buffer.addVertex(mat, 1, 1, 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 0, 1, 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 0, 1, 1).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 0, 1, 0).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 0, oy + 1, oz + 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 1, oy + 1, oz + 0).setColor(r, g, b, a).setNormal(1, 0, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 1, oy + 1, oz + 0).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 1, oy + 1, oz + 1).setColor(r, g, b, a).setNormal(0, 0, 1).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 1, oy + 1, oz + 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 0, oy + 1, oz + 1).setColor(r, g, b, a).setNormal(-1, 0, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 0, oy + 1, oz + 1).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 0, oy + 1, oz + 0).setColor(r, g, b, a).setNormal(0, 0, -1).setLineWidth(2.0f);
 
         // Vertical pillars
-        buffer.addVertex(mat, 0, 0, 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 0, 1, 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 1, 0, 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 1, 1, 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 1, 0, 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 1, 1, 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
-        buffer.addVertex(mat, 0, 0, 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
-        buffer.addVertex(mat, 0, 1, 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 0, oy + 0, oz + 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 0, oy + 1, oz + 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 1, oy + 0, oz + 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 1, oy + 1, oz + 0).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 1, oy + 0, oz + 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 1, oy + 1, oz + 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
+        buffer.addVertex(mat, ox + 0, oy + 0, oz + 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f); 
+        buffer.addVertex(mat, ox + 0, oy + 1, oz + 1).setColor(r, g, b, a).setNormal(0, 1, 0).setLineWidth(2.0f);
     }
 
-    private static void drawNavLine(PoseStack poseStack, VertexConsumer buffer, Vec3 cam, Vec3 from, Waypoint to, int color) {  
+    private static void drawNavLine(Matrix4fc mat, VertexConsumer buffer, Vec3 cam, Vec3 from, Waypoint to, int color) {  
         float r = ((color >> 16) & 0xFF) / 255.0f;  
         float g = ((color >> 8) & 0xFF) / 255.0f;  
         float b = (color & 0xFF) / 255.0f;  
-        Matrix4fc mat = poseStack.last().pose();  
         float x1 = (float)(from.x - cam.x),        y1 = (float)(from.y - cam.y),        z1 = (float)(from.z - cam.z);  
         float x2 = (float)(to.x + 0.5 - cam.x),    y2 = (float)(to.y + 0.5 - cam.y),    z2 = (float)(to.z + 0.5 - cam.z);  
         float nx = x2 - x1, ny = y2 - y1, nz = z2 - z1;  
@@ -366,7 +359,6 @@ public final class WaypointRenderer {
             Component.literal(name),
             true,
             0xF000F0,
-            playerPosition.distanceToSqr(wp.x, wp.y, wp.z),
             Objects.requireNonNull(cameraState)
         );
         poseStack.popPose();  

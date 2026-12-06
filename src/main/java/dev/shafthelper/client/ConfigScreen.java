@@ -177,7 +177,7 @@ private final ModConfig config = ShaftTracker.config();
         int rows = switch (t) {  
             case STATS -> 10;  
             case HUD -> 12;
-            case OPTIONS -> 5;  
+            case OPTIONS -> 8;  
             case COSMETIC -> 5;
             case WAYPOINTS -> 6;  
         };  
@@ -306,12 +306,31 @@ private final ModConfig config = ShaftTracker.config();
         tabContent.add(addRenderableWidget(new StyledButton(
             fieldX, y, FIELD_WIDTH, FIELD_HEIGHT,
             Component.literal("Reaction test"),
-            b -> this.minecraft.setScreen(new ReactionCalibrationScreen()))));
+            b -> this.minecraft.gui.setScreen(new ReactionCalibrationScreen()))));
         addLabel("Calibrate reaction", y);
         y += ROW_HEIGHT;
 
         y = labeledInt("Reaction adjustment (ms)", y, config.reactionTimeAdjustment,
             v -> config.reactionTimeAdjustment = Math.clamp(v, -500, 500));
+
+        tabContent.add(addRenderableWidget(new StyledButton(
+            fieldX, y, FIELD_WIDTH, FIELD_HEIGHT,
+            Component.literal("Shaft list"),
+            b -> this.minecraft.gui.setScreen(new ShaftListScreen(this)))));
+        addLabel("Min lapis per shaft", y);
+        y += ROW_HEIGHT;
+
+        tabContent.add(addRenderableWidget(new StyledToggle(
+            fieldX, y, FIELD_WIDTH, FIELD_HEIGHT,
+            config.customShaftListEnabled, v -> config.customShaftListEnabled = v)));
+        addLabel("Use custom shaft list", y);
+        y += ROW_HEIGHT;
+
+        tabContent.add(addRenderableWidget(new StyledToggle(
+            fieldX, y, FIELD_WIDTH, FIELD_HEIGHT,
+            config.shaftAlertEnabled, v -> config.shaftAlertEnabled = v)));
+        addLabel("MINE/SKIP alert", y);
+        y += ROW_HEIGHT;
             
         return y;  
     }
@@ -442,7 +461,7 @@ private final ModConfig config = ShaftTracker.config();
     }  
   
     private void moveHUDGui() {  
-        this.minecraft.setScreen(new HUDEditorScreen(this));  
+        this.minecraft.gui.setScreen(new HUDEditorScreen(this));  
     }  
   
     private void addIntField(int x, int y, int initial, IntConsumer setter) {  
@@ -531,7 +550,7 @@ private final ModConfig config = ShaftTracker.config();
     }  
   
     private void openWaypoints() {  
-        this.minecraft.setScreen(new WaypointsScreen());  
+        this.minecraft.gui.setScreen(new WaypointsScreen());  
     }  
 
     private void importSelectedPreset() {  

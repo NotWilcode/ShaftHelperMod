@@ -62,7 +62,7 @@ public final class ShaftCommand {
     
     private static int openMenu(FabricClientCommandSource source) {  
         // Queued so it opens after the chat screen closes itself at the end of the command.  
-        source.getClient().schedule(() -> source.getClient().setScreen(new dev.shafthelper.client.ShaftMenuScreen()));  
+        source.getClient().schedule(() -> source.getClient().gui.setScreen(new dev.shafthelper.client.ShaftMenuScreen()));  
         return 1;  
     }
 
@@ -80,25 +80,25 @@ public final class ShaftCommand {
         // Queued so it opens after the chat screen closes itself at the end of the command.  
         final int p = page;  
         source.getClient().schedule(() ->  
-            source.getClient().setScreen(new dev.shafthelper.client.ShaftGuideScreen(p)));  
+            source.getClient().gui.setScreen(new dev.shafthelper.client.ShaftGuideScreen(p)));  
         return 1;  
     }
 
     private static int openConfig(FabricClientCommandSource source) {
         // Queued so it opens after the chat screen closes itself at the end of the command.
-        source.getClient().schedule(() -> source.getClient().setScreen(new ConfigScreen()));
+        source.getClient().schedule(() -> source.getClient().gui.setScreen(new ConfigScreen()));
         return 1;
     }
 
     private static int openWaypoints(FabricClientCommandSource source) {
         // Queued so it opens after the chat screen closes itself at the end of the command.
-        source.getClient().schedule(() -> source.getClient().setScreen(new WaypointsScreen()));
+        source.getClient().schedule(() -> source.getClient().gui.setScreen(new WaypointsScreen()));
         return 1;
     }
 
     private static int openCorpseOpener(FabricClientCommandSource source) {  
         Map<String, Long> rolled = dev.shafthelper.client.CorpseOpeningScreen.rollRandomReward();  
-        source.getClient().schedule(() -> source.getClient().setScreen(  
+        source.getClient().schedule(() -> source.getClient().gui.setScreen(  
             new dev.shafthelper.client.CorpseOpeningScreen(rolled, ShaftTracker::corpseItemUnitPrice)));  
         return 1;  
     }
@@ -112,7 +112,7 @@ public final class ShaftCommand {
 
     private static int calibratePing(FabricClientCommandSource source) {  
         source.getClient().schedule(() -> source.getClient()
-            .setScreen(new dev.shafthelper.client.ReactionCalibrationScreen()));
+            .gui.setScreen(new dev.shafthelper.client.ReactionCalibrationScreen()));
         return 1;  
     }
 

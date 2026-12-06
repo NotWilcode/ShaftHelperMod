@@ -266,7 +266,7 @@ public final class CorpseOpeningScreen extends Screen {
     }
 
     private void closeThisScreen() {
-        Minecraft.getInstance().setScreen(null);
+        Minecraft.getInstance().gui.setScreen(null);
     }
 
     // ---- render ------------------------------------------------------

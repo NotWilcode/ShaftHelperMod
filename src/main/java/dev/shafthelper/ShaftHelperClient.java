@@ -22,6 +22,7 @@ import dev.shafthelper.client.MiningCalculator;
 import dev.shafthelper.client.NetworkTracker;
 import dev.shafthelper.client.PickaxeAbilityAlert;
 import dev.shafthelper.client.PlayerTimers;
+import dev.shafthelper.client.ShaftAlert;
 import dev.shafthelper.client.ShaftHud;
 import dev.shafthelper.client.ShaftLogHud;
 import dev.shafthelper.client.ShaftProfitHud;
@@ -77,6 +78,7 @@ public class ShaftHelperClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "pickaxe_ability_alert"), new PickaxeAbilityAlert());
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "shaft_profit_hud"), new ShaftProfitHud());  
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "shaft_log_hud"), new ShaftLogHud());
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "shaft_alert"), new ShaftAlert());
     }
 
     public static List<Waypoint> corpseWaypoints() {

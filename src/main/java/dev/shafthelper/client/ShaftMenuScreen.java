@@ -27,15 +27,15 @@ public final class ShaftMenuScreen extends Screen {
         int y = this.height / 2 - (BTN_H + GAP) * 3;  
   
         addRenderableWidget(new StyledButton(x, y, BTN_W, BTN_H,  
-            Component.literal("Config"), b -> this.minecraft.setScreen(new ConfigScreen())));  
+            Component.literal("Config"), b -> this.minecraft.gui.setScreen(new ConfigScreen())));  
         y += BTN_H + GAP;  
   
         addRenderableWidget(new StyledButton(x, y, BTN_W, BTN_H,  
-            Component.literal("Help"), b -> this.minecraft.setScreen(new ShaftGuideScreen())));  
+            Component.literal("Help"), b -> this.minecraft.gui.setScreen(new ShaftGuideScreen())));  
         y += BTN_H + GAP;  
   
         addRenderableWidget(new StyledButton(x, y, BTN_W, BTN_H,  
-            Component.literal("Info"), b -> this.minecraft.setScreen(new ShaftInfoScreen())));  
+            Component.literal("Info"), b -> this.minecraft.gui.setScreen(new ShaftInfoScreen())));  
         y += BTN_H + GAP;  
   
         addRenderableWidget(new StyledButton(x, y, BTN_W, BTN_H,  
@@ -55,9 +55,9 @@ public final class ShaftMenuScreen extends Screen {
     }  
   
     private void openLink(String url) {  
-        this.minecraft.setScreen(new ConfirmLinkScreen(confirmed -> {  
+        this.minecraft.gui.setScreen(new ConfirmLinkScreen(confirmed -> {  
             if (confirmed) Util.getPlatform().openUri(url);  
-            this.minecraft.setScreen(this);  
+            this.minecraft.gui.setScreen(this);  
         }, url, true));  
     }  
 }

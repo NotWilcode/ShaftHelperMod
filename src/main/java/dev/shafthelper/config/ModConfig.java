@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -81,6 +82,14 @@ public final class ModConfig {
     public boolean corpseFinderEnabled = true;
     public boolean waypointLineEnabled = true;
     public boolean dropTrackerEnabled = true;
+
+    /** Use the per-shaft minimum-lapis list below instead of Shaft Helper's recommendation. */
+    public boolean customShaftListEnabled = false;
+    /** Show the big centered MINE / SKIP notification when entering a shaft. */
+    public boolean shaftAlertEnabled = true;
+    /** Shaft type name -> minimum lapis corpses to mine it (0-4), or LAPIS_NEVER to always skip. */
+    public Map<String, Integer> minLapis = new LinkedHashMap<>();
+    public static final int LAPIS_NEVER = 5;
 
     public double dropX = 0.0;  
     public double dropY = 60.0;  
@@ -284,6 +293,17 @@ public final class ModConfig {
         } catch (IOException error) {
             System.err.println("Could not save " + path + ": " + error);
         }
+    }
+
+    public int minLapisFor(String gemName) {
+        if (minLapis == null) return 0;
+        Integer v = minLapis.get(gemName);
+        return v == null ? 0 : Math.clamp(v, 0, LAPIS_NEVER);
+    }
+
+    public void setMinLapis(String gemName, int value) {
+        if (minLapis == null) minLapis = new LinkedHashMap<>();
+        minLapis.put(gemName, Math.clamp(value, 0, LAPIS_NEVER));
     }
 
     public Prices.Mode priceMode() {

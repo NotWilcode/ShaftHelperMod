@@ -38,8 +38,8 @@ public final class CorpseLootAnimationHandler {
   
         Minecraft client = Minecraft.getInstance();  
         client.execute(() -> {  
-            if (client.screen == null) {  
-                client.setScreen(new CorpseOpeningScreen(loot.rewards(), ShaftTracker::corpseItemUnitPrice));  
+            if (client.gui.screen() == null) {  
+                client.gui.setScreen(new CorpseOpeningScreen(loot.rewards(), ShaftTracker::corpseItemUnitPrice));  
             }  
         });  
     }  
