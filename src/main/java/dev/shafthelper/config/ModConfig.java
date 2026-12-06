@@ -76,6 +76,10 @@ public final class ModConfig {
     public boolean coldTimerEnabled = true;
     public boolean efficiencyEnabled = true;
     public boolean pickaxeAbilityEnabled = true;
+    /** Show a "<item> RAN OUT" notification when a consumable timer hits 0. */
+    public boolean consumableAlertEnabled = true;
+    /** Consumable/deployable timers turn red when this many seconds or fewer are left. */
+    public int consumableLowSeconds = 60;
     public boolean presetsAutoImported = false;
     public boolean orderedWaypointsEnabled = true;
     public boolean corpseWaypointsEnabled = true;

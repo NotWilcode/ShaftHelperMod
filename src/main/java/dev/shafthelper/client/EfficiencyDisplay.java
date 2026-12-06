@@ -45,6 +45,7 @@ public final class EfficiencyDisplay implements HudElement {
         }  
         lastMineTime = currentTime;  
         blocksMined++;  
+        ShaftTracker.markProfitActivity();
         idealElapsedMs += MiningCalculator.computeIdealBreakMs(MiningCalculator.getEstimatedTicks());
     }
     

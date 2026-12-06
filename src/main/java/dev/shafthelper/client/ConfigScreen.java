@@ -176,7 +176,7 @@ private final ModConfig config = ShaftTracker.config();
     private int contentHeightFor(Tab t) {  
         int rows = switch (t) {  
             case STATS -> 10;  
-            case HUD -> 12;
+            case HUD -> 14;
             case OPTIONS -> 8;  
             case COSMETIC -> 5;
             case WAYPOINTS -> 6;  
@@ -285,6 +285,15 @@ private final ModConfig config = ShaftTracker.config();
             config.pickaxeAbilityEnabled, v -> config.pickaxeAbilityEnabled = v)));
         addLabel("Pickaxe popup", y);
         y += ROW_HEIGHT;
+
+        tabContent.add(addRenderableWidget(new StyledToggle(
+            fieldX, y, FIELD_WIDTH, FIELD_HEIGHT,
+            config.consumableAlertEnabled, v -> config.consumableAlertEnabled = v)));
+        addLabel("Consumable RAN OUT alert", y);
+        y += ROW_HEIGHT;
+
+        y = labeledInt("Timers turn red at (sec)", y, config.consumableLowSeconds,
+            v -> config.consumableLowSeconds = Math.clamp(v, 0, 3600));
     
         return y;  
     }

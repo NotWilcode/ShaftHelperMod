@@ -24,6 +24,15 @@ class PlayerTimersTest {
     }
 
     @Test
+    void parsesFiestaFlaskAndFlagsLowTimers() {
+        List<String> lines = List.of("Active Effects: (3)", "Fiesta Flask: 45s", "Cold Resistance: 5m");
+        assertEquals(45_000L, PlayerTimers.parseEffectTime(lines, "Fiesta Flask"));
+        assertEquals(true, PlayerTimers.isLow(45_000L, 60));
+        assertEquals(true, PlayerTimers.isLow(60_000L, 60));
+        assertEquals(false, PlayerTimers.isLow(300_000L, 60));
+    }
+
+    @Test
     void parsesClockAndMixedDurations() {
         assertEquals(90_000L, PlayerTimers.parseDuration("1:30"));
         assertEquals(3_600_000L, PlayerTimers.parseDuration("1h"));

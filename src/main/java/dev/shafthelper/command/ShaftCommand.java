@@ -43,6 +43,8 @@ public final class ShaftCommand {
                     .executes(context -> openConfig(context.getSource())))  
                 .then(ClientCommands.literal("waypoints")  
                     .executes(context -> openWaypoints(context.getSource())))  
+                .then(ClientCommands.literal("resetprofit")
+                    .executes(context -> resetProfit(context.getSource())))
                 .then(ClientCommands.literal("corpseopener")  
                     .executes(context -> openCorpseOpener(context.getSource())))
                 .then(ClientCommands.literal("ping")  
@@ -101,6 +103,13 @@ public final class ShaftCommand {
         source.getClient().schedule(() -> source.getClient().gui.setScreen(  
             new dev.shafthelper.client.CorpseOpeningScreen(rolled, ShaftTracker::corpseItemUnitPrice)));  
         return 1;  
+    }
+
+    private static int resetProfit(FabricClientCommandSource source) {
+        ShaftTracker.resetProfit();
+        source.sendFeedback(Component.literal("Profit tracking reset (Shaft / Session / Event)")
+            .withStyle(ChatFormatting.GREEN));
+        return 1;
     }
 
     private static int setPing(FabricClientCommandSource source, int ping) {

@@ -33,6 +33,19 @@ public final class ProcTracker {
         .collect(Collectors.toUnmodifiableMap(
             gem -> gem.name().toLowerCase(Locale.ROOT), gem -> gem));
 
+    /** A parsed PRISTINE proc: the gemstone and how many flawed gems it gave. */
+    public record Proc(Gemstone gem, long count) {}
+
+    /** Parses a chat line as a PRISTINE proc, or returns null if it is not one. */
+    public static Proc parse(String message) {
+        if (message == null) return null;
+        Matcher matcher = PROC.matcher(message.replaceAll("\u00a7.", ""));
+        if (!matcher.find()) return null;
+        Gemstone gem = BY_NAME.get(matcher.group(1).trim().toLowerCase(Locale.ROOT));
+        if (gem == null) return null;
+        return new Proc(gem, Long.parseLong(matcher.group(2).replace(",", "")));
+    }
+
     /** Feeds a chat line through the proc pattern; the clock starts on the first proc. */
     public synchronized boolean record(String message, long now) {
         return record(message, null, 0, now);

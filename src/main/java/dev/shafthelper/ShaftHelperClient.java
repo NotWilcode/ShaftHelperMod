@@ -15,6 +15,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 
+import dev.shafthelper.client.ConsumableAlert;
 import dev.shafthelper.client.CorpseFinder;
 import dev.shafthelper.client.EfficiencyDisplay;
 import dev.shafthelper.client.HotmTracker;
@@ -79,6 +80,7 @@ public class ShaftHelperClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "shaft_profit_hud"), new ShaftProfitHud());  
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "shaft_log_hud"), new ShaftLogHud());
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "shaft_alert"), new ShaftAlert());
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("shafthelper", "consumable_alert"), new ConsumableAlert());
     }
 
     public static List<Waypoint> corpseWaypoints() {

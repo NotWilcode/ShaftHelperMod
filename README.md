@@ -11,10 +11,12 @@ in-game interface.
   make each shaft worthwhile.
 - Estimates ticks per block, ping-adjusted timing, mining speed, TPS, and network ping while looking
   at a tracked block.
-- Tracks actual Pristine drops and displays estimated profit per hour.
+- Tracks profit in three sections: **Shaft** (current shaft coins/hr), **Session** (coins/hr plus top drops) and
+  **Event** (the whole Mining Fiesta). Each clock pauses after 60 seconds without a drop or mined block, and
+  nothing resets on island changes. `/shaft resetprofit` clears all three.
 - Tracks shafts visited during the current server session, including lapis, umber, and tungsten corpses.
 - Provides HUD elements for the shaft calculator, profit, session log, network stats, efficiency,
-  mining timers, and pickaxe ability alerts.
+  mining timers (including Fiesta Flask, turning red when low with a "RAN OUT" alert), and pickaxe ability alerts.
 - Includes editable waypoints with island and shaft grouping, ordered waypoint navigation, themed
   Current/Next/Passed colors, and distance-based labels.
 - Includes bundled corpse-location waypoints. They are loaded from the mod and can be enabled or

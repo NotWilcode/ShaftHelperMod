@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.function.Function;
 
 import dev.shafthelper.config.ModConfig;
 import dev.shafthelper.core.AreaDetector;
@@ -24,6 +26,7 @@ import dev.shafthelper.core.MiningFiesta;
 import dev.shafthelper.core.Prices;
 import dev.shafthelper.core.Pristine;
 import dev.shafthelper.core.ProcTracker;
+import dev.shafthelper.core.ProfitLedger;
 import dev.shafthelper.core.ShaftDetector;
 import dev.shafthelper.core.ShaftLog;
 import dev.shafthelper.core.ShaftSpawnTracker;
@@ -60,6 +63,14 @@ public final class ShaftTracker {
     private static final ShaftLog LOG = new ShaftLog();
     private static final ProcTracker PROCS = new ProcTracker();
     private static final DropTracker DROPS = new DropTracker();
+
+    /** Profit scopes. Each pauses its coins/hr clock after 60s without a drop or a mined block. */
+    private static final ProfitLedger SESSION = new ProfitLedger();
+    private static final ProfitLedger SHAFT_PROFIT = new ProfitLedger();
+    private static final ProfitLedger EVENT = new ProfitLedger();
+    private static final int EVENT_END_SCANS = 5;
+    private static boolean eventLive;
+    private static int eventInactiveScans;
     private static int disconnectScans;
     private static int leftMiningScans;
     private static String pendingAlertCode;
@@ -140,6 +151,11 @@ public final class ShaftTracker {
 
         if (corpseLoot != null) {
             if (DROPS.recordCorpseLoot(corpseLoot)) {
+                for (Map.Entry<String, Long> reward : corpseLoot.rewards().entrySet()) {
+                    String name = reward.getKey();
+                    if (name.equalsIgnoreCase("Glacite Powder") || name.equalsIgnoreCase("Gemstone Powder")) continue;
+                    if (DropTracker.idFor(name) != null) recordGain(name, reward.getValue());
+                }
                 refreshHudLines();
             }
         } else if (PROCS.record(
@@ -148,16 +164,81 @@ public final class ShaftTracker {
             config.pristine,
             System.currentTimeMillis()
         )) {
+            ProcTracker.Proc proc = ProcTracker.parse(messageStr);
+            if (proc != null) {
+                double chance = Mining.pristineChance(config.pristine);
+                recordGain("Flawed " + proc.gem().name() + " Gemstone", proc.count());
+                if (chance > 0) {
+                    // Procs only show the flawed drops; extrapolate the rough gems mined alongside.
+                    recordGain("Rough " + proc.gem().name() + " Gemstone", proc.count() * ((1 - chance) / chance));
+                }
+            }
             refreshHudLines();
         } else if (config.dropTrackerEnabled && lower.contains("[sacks]")) {
             String hover = extractHoverText(message);
 
             if (DROPS.recordSackHover(hover)) {
+                DropTracker.parseSackHover(hover).forEach((name, amount) -> {
+                    if (DropTracker.idFor(name) != null) recordGain(name, amount);
+                });
                 refreshHudLines();
             }
         }
     }
-  
+
+    private static void recordGain(String name, double quantity) {
+        long now = System.currentTimeMillis();
+        SESSION.add(name, quantity, now);
+        if (detectedShaft.isPresent()) SHAFT_PROFIT.add(name, quantity, now);
+        if (eventLive) EVENT.add(name, quantity, now);
+    }
+
+    /** Called when a tracked block is mined: mining counts as activity even before a drop shows up. */
+    public static void markProfitActivity() {
+        long now = System.currentTimeMillis();
+        SESSION.markActivity(now);
+        if (detectedShaft.isPresent()) SHAFT_PROFIT.markActivity(now);
+        if (eventLive) EVENT.markActivity(now);
+    }
+
+    /** Clears the Shaft / Session / Event profit sections (the /shaft resetprofit command). */
+    public static void resetProfit() {
+        resetProfitScopes();
+        if (detectedShaft.isPresent()) SHAFT_PROFIT.markActivity(System.currentTimeMillis());
+        refreshHudLines();
+    }
+
+    private static void resetProfitScopes() {
+        SESSION.reset();
+        SHAFT_PROFIT.reset();
+        EVENT.reset();
+        eventLive = false;
+        eventInactiveScans = 0;
+    }
+
+    /**
+     * Event = the Mining Fiesta window. It starts when the Active Events tab shows one and ends
+     * after a few consecutive scans without it, so a brief tab-list hiccup can't split an event.
+     */
+    private static void updateEventState(boolean fiestaActive) {
+        if (fiestaActive) {
+            eventInactiveScans = 0;
+            if (!eventLive) {
+                EVENT.reset();
+                eventLive = true;
+                EVENT.markActivity(System.currentTimeMillis());
+            }
+        } else if (eventLive && ++eventInactiveScans >= EVENT_END_SCANS) {
+            eventLive = false;
+        }
+    }
+
+    private static void onShaftEntered(String code) {
+        SHAFT_PROFIT.reset();
+        SHAFT_PROFIT.markActivity(System.currentTimeMillis());
+        armShaftAlert(code);
+    }
+
     /** Walks a chat component + siblings and concatenates every ShowText hover tooltip. */  
     private static String extractHoverText(Component component) {  
         StringBuilder sb = new StringBuilder();  
@@ -188,6 +269,7 @@ public final class ShaftTracker {
                 LOG.clear();  
                 PROCS.resetAll();  
                 DROPS.resetSession(); 
+                resetProfitScopes();
                 SHAFT_SPAWN.reset(); 
                 currentLapisCorpses = -1;  
                 currentUmberCorpses = -1;  
@@ -204,6 +286,7 @@ public final class ShaftTracker {
     
         List<String> lines = collectLines(client, connection);  
         miningFiesta = MiningFiesta.parse(lines);
+        updateEventState(miningFiesta.active());
         if (config.autoStats) readStats(client, lines);  
         readLapisCorpses(lines);  
         detectedArea = AreaDetector.detect(lines);  
@@ -218,9 +301,8 @@ public final class ShaftTracker {
                 double finalProfit = PROCS.totalProfit();  
                 LOG.leave(finalProfit);  
                 LOG.clear();  
-                PROCS.resetAll();  
-                DROPS.resetSession();  
                 SHAFT_SPAWN.reset();
+                // Profit (session/event) deliberately survives island changes.
                 currentLapisCorpses = -1;  
                 currentUmberCorpses = -1;  
                 currentTungstenCorpses = -1;  
@@ -245,7 +327,7 @@ public final class ShaftTracker {
             LOG.enter(shaft.get(), currentLapisCorpses, currentUmberCorpses, currentTungstenCorpses, System.currentTimeMillis(), initialProfit);
             double measuredSpawnMinutes = SHAFT_SPAWN.onShaftEnter(PROCS.totalProfit());
             detectedShaft = shaft;
-            armShaftAlert(shaft.get().code());
+            onShaftEntered(shaft.get().code());
         } else if (shaft.isPresent() && detectedShaft.isPresent() && !shaft.get().code().equals(detectedShaft.get().code())) {
             // Switching shafts
             missingShaftScans = 0;
@@ -256,7 +338,7 @@ public final class ShaftTracker {
             double initialProfit = PROCS.totalProfit();
             LOG.enter(shaft.get(), currentLapisCorpses, currentUmberCorpses, currentTungstenCorpses, System.currentTimeMillis(), initialProfit);
             detectedShaft = shaft;
-            armShaftAlert(shaft.get().code());
+            onShaftEntered(shaft.get().code());
         } else if (!shaft.isPresent() && detectedShaft.isPresent()) {
             // Leaving a shaft
             if (++missingShaftScans >= 2) {
@@ -279,6 +361,9 @@ public final class ShaftTracker {
         if (config.trackerEnabled && config.miningSpeed > 0) {
             refreshPrices();
             refreshHudLines();
+        } else if (config.profitEnabled) {
+            refreshPrices();
+            refreshProfitLines();
         }
     }
 
@@ -452,13 +537,7 @@ public final class ShaftTracker {
     private static void refreshHudLines() {
         Map<String, Double> current = prices;
 
-        // --- Profit box ---
-        List<Component> profit = new ArrayList<>();
-
-        if (config.profitEnabled && config.miningSpeed > 0 && current != null) {
-            profit.addAll(trackerLine(current));
-        }
-        profitLines = profit;
+        refreshProfitLines();
 
         // --- Tracker box ---
         List<Component> tracker = new ArrayList<>();
@@ -772,64 +851,59 @@ public final class ShaftTracker {
             || name.endsWith("Gemstone Gauntlet");
     }
 
-    /** Coins/hr the pristine procs actually earned, to hold against the theoretical ranking. */  
-    private static List<Component> trackerLine(Map<String, Double> current) {  
-        List<Component> lines = new ArrayList<>();  
-        // Uses PROC.estimate currently, thats BAD. change to spawn-phase profit estimate instead.
-        PROCS.estimate(current, config.pristine, System.currentTimeMillis())  
-            .ifPresent(estimate -> {  
-                lines.add(Component.literal("Tracker: " + estimate.procs() + " proc"  
-                        + (estimate.procs() == 1 ? "" : "s") + " in " + minutes(estimate.elapsedMs()) + " — ")  
-                    .withStyle(ChatFormatting.GRAY)  
-                    .append(Component.literal("~" + Format.compact(estimate.coinsPerHour()) + "/hr")  
-                        .withStyle(ChatFormatting.GOLD)));  
-            });  
+    private static void refreshProfitLines() {
+        Map<String, Double> current = prices;
+        List<Component> profit = new ArrayList<>();
+        if (config.profitEnabled && current != null) {
+            profit.addAll(profitSectionLines(current));
+        }
+        profitLines = profit;
+    }
 
-        // Combine every coin source: pristine procs + sacks + frozen corpse loot.
-        Map<String, Double> breakdown =
-            new LinkedHashMap<>(
-                PROCS.profitBreakdown(current, config.pristine)
-            );
+    private static Function<String, Double> priceFn(Map<String, Double> current) {
+        return name -> {
+            String id = ProfitLedger.gemstoneProductId(name);
+            if (id == null) id = DropTracker.idFor(name);
+            return id == null ? null : current.get(id);
+        };
+    }
 
-        // Sack loot
-        for (Map.Entry<String, Long> entry : DROPS.sacks().entrySet()) {
-            double value =
-                entry.getValue()
-                * current.getOrDefault(
-                    DropTracker.idFor(entry.getKey()),
-                    0.0
-                );
+    /** Shaft (current shaft), Session (+ top drops) and Event (Mining Fiesta) coins/hr sections. */
+    private static List<Component> profitSectionLines(Map<String, Double> current) {
+        long now = System.currentTimeMillis();
+        Function<String, Double> price = priceFn(current);
+        List<Component> lines = new ArrayList<>();
 
-            if (value > 0) {
-                breakdown.merge(entry.getKey(), value, Double::sum);
-            }
+        if (detectedShaft.isPresent()) {
+            lines.add(profitSection("Shaft " + detectedShaft.get().code(), SHAFT_PROFIT, price, now, null));
         }
 
-        // Frozen corpse loot
-        for (Map.Entry<String, Long> entry : DROPS.corpseDrops().entrySet()) {
-            double value =
-                entry.getValue()
-                * current.getOrDefault(
-                    DropTracker.idFor(entry.getKey()),
-                    0.0
-                );
+        if (SESSION.total(price) > 0) {
+            lines.add(profitSection("Session", SESSION, price, now, null));
+            SESSION.breakdown(price).entrySet().stream()
+                .limit(5)
+                .forEach(e -> lines.add(gray("  " + e.getKey() + ": " + Format.compact(e.getValue()))));
+        }
 
-            if (value > 0) {
-                breakdown.merge(entry.getKey(), value, Double::sum);
-            }
-        } 
-  
-        double total = breakdown.values().stream().mapToDouble(Double::doubleValue).sum();  
-        if (total > 0) {  
-            lines.add(Component.literal("Total Profit: " + Format.compact(total))  
-                .withStyle(ChatFormatting.GREEN));  
-            breakdown.entrySet().stream()  
-                .sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))  
-                .limit(5)  
-                .forEach(e -> lines.add(gray("  " + e.getKey() + ": " + Format.compact(e.getValue()))));  
-        }  
-  
-        return lines;  
+        if (eventLive || EVENT.hasData()) {
+            lines.add(profitSection("Event", EVENT, price, now, eventLive ? null : "ENDED"));
+        }
+        return lines;
+    }
+
+    private static Component profitSection(String label, ProfitLedger ledger, Function<String, Double> price,
+                                           long now, String tag) {
+        OptionalDouble rate = ledger.coinsPerHour(price, now);
+        MutableComponent line = Component.literal(label + ": ").withStyle(ChatFormatting.AQUA)
+            .append(Component.literal(rate.isPresent() ? Format.compact(rate.getAsDouble()) + "/hr" : "--/hr")
+                .withStyle(ChatFormatting.GOLD))
+            .append(gray(" (" + Format.compact(ledger.total(price)) + ")"));
+        if (tag != null) {
+            line.append(Component.literal(" " + tag).withStyle(ChatFormatting.RED));
+        } else if (ledger.isPaused(now)) {
+            line.append(Component.literal(" PAUSED").withStyle(ChatFormatting.YELLOW));
+        }
+        return line;
     }
 
     private static String minutes(long elapsedMs) {

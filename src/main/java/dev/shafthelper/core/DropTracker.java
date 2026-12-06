@@ -80,9 +80,16 @@ public final class DropTracker {
      * @param hoverText the full tooltip text (may contain multiple lines separated by \n)  
      * @return true if at least one item was recorded  
      */  
-    public synchronized boolean recordSackHover(String hoverText) {  
-        if (hoverText == null || hoverText.isBlank()) return false;  
-        boolean any = false;  
+    public synchronized boolean recordSackHover(String hoverText) {
+        Map<String, Long> gained = parseSackHover(hoverText);
+        gained.forEach((name, amount) -> sacks.merge(name, amount, Long::sum));
+        return !gained.isEmpty();
+    }
+
+    /** Item name -> amount gained, parsed from a [Sacks] hover tooltip (no state is touched). */
+    public static Map<String, Long> parseSackHover(String hoverText) {
+        Map<String, Long> gained = new LinkedHashMap<>();
+        if (hoverText == null || hoverText.isBlank()) return gained;
         for (String raw : hoverText.split("\n")) {
             String line = raw.replaceAll("\u00a7.", "").trim();
             if (line.isEmpty()) continue;
@@ -90,23 +97,18 @@ public final class DropTracker {
             Matcher m = SACK_LINE.matcher(line);
             if (!m.matches()) continue;
 
-            String num = m.group(1);
             String name = m.group(2).trim();
-
             long amount;
             try {
-                amount = Long.parseLong(num.replace(",", ""));
+                amount = Long.parseLong(m.group(1).replace(",", ""));
             } catch (NumberFormatException e) {
                 continue;
             }
-
             if (amount <= 0 || name.isEmpty()) continue;
-
-            sacks.merge(name, amount, Long::sum);
-            any = true;
+            gained.merge(name, amount, Long::sum);
         }
-        return any;  
-    }  
+        return gained;
+    }
 
     public synchronized boolean recordCorpseLoot(CorpseLootParser.Loot loot) {
         if (loot == null || loot.rewards().isEmpty()) return false;

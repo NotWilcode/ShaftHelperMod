@@ -40,8 +40,21 @@ public final class PlayerTimers implements HudElement {
     private static final String[] BUFF_ORDER = {
         "Cold Resistance",
         "Filet O' Fortune",
-        "Pristine Potato"
+        "Pristine Potato",
+        "Fiesta Flask"
     };
+    private static final int LOW_COLOR = 0xFFFF5555;
+    /** An effect that vanished while within this long of expiring is reported as "ran out". */
+    private static final long RAN_OUT_WINDOW_MS = 15_000L;
+    /** How long an effect must stay missing before we decide it is really gone. */
+    private static final long MISSING_CONFIRM_MS = 1_500L;
+
+    private static final class Tracked {
+        long remainingMs;
+        long seenAt;
+        long missingSince;
+    }
+    private static final Map<String, Tracked> tracked = new HashMap<>();
 
     private static volatile long deployableUntil = 0L;
     private static final Map<String, Long> activeBuffs = new HashMap<>();
@@ -87,10 +100,12 @@ public final class PlayerTimers implements HudElement {
         long now = System.currentTimeMillis();
         if (deployableUntil != 0L && now >= deployableUntil) {
             deployableUntil = 0L;
+            fireRanOut("Deployable");
         }
 
         if (client == null || client.player == null) {
             activeBuffs.clear();
+            tracked.clear();
             lastRightClickHeld = false;
             return;
         }
@@ -129,14 +144,47 @@ public final class PlayerTimers implements HudElement {
     }
 
     private static void updateBuffTimers(Minecraft client) {
+        long now = System.currentTimeMillis();
         activeBuffs.clear();
         List<String> effectLines = collectEffectsLines(client);
         for (String effect : BUFF_ORDER) {
             Long remaining = parseEffectTime(effectLines, effect);
             if (remaining != null && remaining > 0L) {
                 activeBuffs.put(effect, remaining);
+                Tracked t = tracked.computeIfAbsent(effect, k -> new Tracked());
+                t.remainingMs = remaining;
+                t.seenAt = now;
+                t.missingSince = 0L;
+            } else {
+                checkRanOut(effect, now);
             }
         }
+    }
+
+    /** Called while an effect is not in the tab list: if it was about to expire, it ran out. */
+    private static void checkRanOut(String effect, long now) {
+        Tracked t = tracked.get(effect);
+        if (t == null) return;
+        if (t.missingSince == 0L) t.missingSince = now;
+        if (now - t.missingSince < MISSING_CONFIRM_MS) return;
+
+        long remainingWhenGone = t.remainingMs - (t.missingSince - t.seenAt);
+        tracked.remove(effect);
+        if (remainingWhenGone <= RAN_OUT_WINDOW_MS) {
+            fireRanOut(effect);
+        }
+    }
+
+    private static void fireRanOut(String name) {
+        ModConfig config = ShaftTracker.config();
+        if (config != null && config.consumableAlertEnabled) {
+            ConsumableAlert.show(name);
+        }
+    }
+
+    /** True when a countdown is at or under the configured "running low" threshold. */
+    static boolean isLow(long remainingMs, int lowSeconds) {
+        return remainingMs <= Math.max(0, lowSeconds) * 1000L;
     }
 
     private static List<String> collectEffectsLines(Minecraft client) {
@@ -149,7 +197,8 @@ public final class PlayerTimers implements HudElement {
             String lower = line.toLowerCase(Locale.ROOT);
             if (lower.contains("cold resistance")
                 || lower.contains("filet o' fortune")
-                || lower.contains("pristine potato")) {
+                || lower.contains("pristine potato")
+                || lower.contains("fiesta flask")) {
                 result.add(line);
             }
         }
@@ -279,12 +328,13 @@ public final class PlayerTimers implements HudElement {
         ModConfig config = ShaftTracker.config();
         if (config == null) return;
 
-        List<String> lines = new ArrayList<>();
+        int text = config.themeText;
+        List<Line> lines = new ArrayList<>();
         if (config.miningBuffTimerEnabled) {
             for (String buff : BUFF_ORDER) {
                 Long remaining = activeBuffs.get(buff);
                 if (remaining != null && remaining > 0L) {
-                    lines.add(buff + ": " + formatDuration(remaining));
+                    lines.add(timerLine(buff, remaining, config, text));
                 }
             }
         }
@@ -292,7 +342,7 @@ public final class PlayerTimers implements HudElement {
         if (config.miningDeployableTimerEnabled) {
             long remaining = deployableUntil - System.currentTimeMillis();
             if (remaining > 0L) {
-                lines.add("Deployable: " + formatDuration(remaining));
+                lines.add(timerLine("Deployable", remaining, config, text));
             }
         }
 
@@ -301,26 +351,26 @@ public final class PlayerTimers implements HudElement {
             if (entry.isPresent()) {
                 long elapsedSeconds = Math.max(0L, (System.currentTimeMillis() - entry.get().enteredAt()) / 1000L);
                 long remainingSeconds = Math.max(0L, (long) Math.ceil(Cold.shaftSeconds(Math.max(0.0, config.coldRes)) - elapsedSeconds));
-                lines.add("Shaft time: " + formatDuration(elapsedSeconds * 1000L));
-                lines.add("Cold kick: " + formatDuration(remainingSeconds * 1000L));
+                lines.add(new Line("Shaft time: " + formatDuration(elapsedSeconds * 1000L), text));
+                lines.add(timerLine("Cold kick", remainingSeconds * 1000L, config, text));
             }
         }
 
         dev.shafthelper.core.MiningFiesta.State fiesta = ShaftTracker.miningFiesta();
         if (fiesta.active()) {
-            lines.add("Mining Fiesta: " + formatDuration(fiesta.remainingMs()));
+            lines.add(new Line("Mining Fiesta: " + formatDuration(fiesta.remainingMs()), text));
         } else if (fiesta.hasEvent()) {
-            lines.add("Next " + fiesta.label() + ": " + formatDuration(fiesta.remainingMs()));
+            lines.add(new Line("Next " + fiesta.label() + ": " + formatDuration(fiesta.remainingMs()), text));
         } else if (fiesta.coleMayor()) {
-            lines.add("Cole mayor: check Events tab");
+            lines.add(new Line("Cole mayor: check Events tab", text));
         }
 
         if (lines.isEmpty()) return;
 
         Font font = client.font;
         int width = 0;
-        for (String line : lines) {
-            width = Math.max(width, font.width(line));
+        for (Line line : lines) {
+            width = Math.max(width, font.width(line.text()));
         }
 
         int paddedWidth = width + 12;
@@ -333,7 +383,6 @@ public final class PlayerTimers implements HudElement {
 
         int bg = config.themeBg;
         int border = config.themeBorder;
-        int text = config.themeText;
 
         graphics.fill(x, y, x + scaledWidth, y + scaledHeight, bg);
         graphics.fill(x, y, x + scaledWidth, y + 1, border);
@@ -344,10 +393,18 @@ public final class PlayerTimers implements HudElement {
         int drawY = y + Math.max(1, (int) Math.round(5 * config.playerTimersScale));
         int textX = x + Math.max(1, (int) Math.round(6 * config.playerTimersScale));
         int stepY = Math.max(1, (int) Math.round(lineHeight * config.playerTimersScale));
-        for (String line : lines) {
-            graphics.text(font, Component.literal(line), textX, drawY, text, true);
+        for (Line line : lines) {
+            graphics.text(font, Component.literal(line.text()), textX, drawY, line.color(), true);
             drawY += stepY;
         }
+    }
+
+    private record Line(String text, int color) {}
+
+    /** "Name: 5m 3s", drawn red once the countdown is at or under the configured low threshold. */
+    private static Line timerLine(String name, long remainingMs, ModConfig config, int normalColor) {
+        int color = isLow(remainingMs, config.consumableLowSeconds) ? LOW_COLOR : normalColor;
+        return new Line(name + ": " + formatDuration(remainingMs), color);
     }
 
     private static int position(double percent, int screen, int size) {
